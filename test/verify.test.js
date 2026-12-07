@@ -178,11 +178,13 @@ test("scribe verify CLI is read-only and exits nonzero when issues are found", (
   assert.equal(clean.status, 0, clean.stderr);
   assert.equal(parseJson(clean).ok, true);
 
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const badFile = join(
     workspace,
     "knowledge",
-    "2026-11",
-    "2026-11-knowledge.md",
+    month,
+    `${month}-knowledge.md`,
   );
   const original = readFileSync(badFile, "utf8");
   const token = `ghp_${"R".repeat(32)}`;

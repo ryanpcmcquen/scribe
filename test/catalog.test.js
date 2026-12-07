@@ -31,6 +31,52 @@ test("catalog summaries and keywords are generated locally and deterministically
   assert.ok(deriveAutomaticTags("Journal sync", body).includes("journal"));
 });
 
+test("automatic tags downrank corpus-common terms and preserve imported tags", (t) => {
+  const dir = tempDir(t);
+  const workspace = join(dir, "journal");
+  const kb = new KnowledgeBase(workspace);
+  const notes = [
+    {
+      date: "2026-11-17",
+      title: "Checksum rollout",
+      category: "decision",
+      body: "Checksum verification protects the release. Synchronization remains normal.",
+      tags: ["upstream-tag"],
+    },
+    {
+      date: "2026-11-18",
+      title: "Routine planning",
+      category: "work-log",
+      body: "Synchronization remains normal for routine planning.",
+    },
+    {
+      date: "2026-11-19",
+      title: "Routine review",
+      category: "finding",
+      body: "Synchronization remains normal during routine review.",
+    },
+  ];
+
+  for (const note of notes) {
+    kb.appendKnowledgeEntry({
+      ...note,
+      workspace: "~/code/app",
+      agent: "OpenCode",
+    });
+  }
+
+  const catalog = buildLocalCatalog(kb, workspace);
+  t.after(() => rmSync(catalog.path, { force: true }));
+  const checksum = catalog.records.find(
+    (record) => record.title === "Checksum rollout",
+  );
+  assert.ok(checksum.tags.includes("upstream-tag"));
+  assert.ok(checksum.tags.includes("checksum"));
+  for (const record of catalog.records) {
+    assert.equal(record.tags.includes("synchronization"), false);
+  }
+});
+
 test("catalog builds locally, reuses unchanged months, and refreshes changed months", async (t) => {
   const dir = tempDir(t);
   const workspace = join(dir, "journal");

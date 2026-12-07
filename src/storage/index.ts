@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "fs";
 import { homedir } from "os";
-import { dirname } from "path";
+import { dirname, relative, sep } from "path";
 import { currentMonth, isDate, localDate } from "../date";
 
 /**
@@ -172,6 +172,10 @@ export class KnowledgeBase {
 
   knowledgeFileFor(date: string): string {
     return this.knowledgePath(date.slice(0, 7));
+  }
+
+  relativePath(filePath: string): string {
+    return relative(this.workspacePath, filePath).split(sep).join("/");
   }
 
   reminderFileFor(date: string): string {

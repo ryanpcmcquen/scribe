@@ -229,6 +229,11 @@ export const MCP_TOOLS = [
           type: "number",
           description: "Maximum items per section (defaults to 5).",
         },
+        maxTokens: {
+          type: "number",
+          description:
+            "Approximate output token budget (128-100000); includes compact entries and source references.",
+        },
       },
       additionalProperties: false,
     },
@@ -663,6 +668,8 @@ export class ScribeMcpServer {
               typeof args.workspace === "string" ? args.workspace : undefined,
             query: typeof args.query === "string" ? args.query : undefined,
             limit: typeof args.limit === "number" ? args.limit : undefined,
+            maxTokens:
+              typeof args.maxTokens === "number" ? args.maxTokens : undefined,
           });
           return {
             content: [

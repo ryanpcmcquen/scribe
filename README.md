@@ -34,6 +34,16 @@ npm run build
 npm link
 ```
 
+Install the published CLI with Homebrew:
+
+```bash
+brew tap ryanpcmcquen/tap
+brew install scribe
+```
+
+If Homebrew reports that the tap is untrusted, review and trust it once with
+`brew trust ryanpcmcquen/tap`.
+
 The package artifact includes the five agent skill templates. `npm test`
 creates a package archive and verifies that the packaged CLI and
 `scribe hooks install --skills --all-agents` work from that archive.
@@ -186,7 +196,8 @@ Scribe config or command-line arguments.
 journal. It derives short extractive summaries and automatic keyword tags from
 Markdown without AI calls. The first build scans the journal; later builds
 reuse unchanged monthly files, and successful captures refresh the changed
-month when a catalog already exists.
+month when a catalog already exists. Automatic tags favor title terms and
+downrank terms shared by most notes.
 
 ```bash
 scribe catalog build
@@ -221,9 +232,15 @@ findings, and recent work) for an agent or human, or view summary statistics:
 ```bash
 scribe context --repo "$PWD"
 scribe context --repo "$PWD" --query "storage layout" --json
+scribe context --repo "$PWD" --query "storage layout" --max-tokens 1200
 scribe stats --all
 scribe stats --month 2026-11 --repo "$PWD" --json
 ```
+
+`--max-tokens` bounds the approximate size of both text and JSON context output,
+compacts long fields, and drops lower-priority entries first. Estimates use a
+conservative character-based approximation and are not an exact model tokenizer.
+Context results include relative source-file paths and the original entry heading.
 
 ### Multi-Source Focus & Flint Merge
 

@@ -32,7 +32,7 @@ export interface CatalogBuildResult {
 }
 
 interface CatalogCache {
-  version: 2;
+  version: 3;
   redactionHash: string;
   files: Record<string, { size: number; mtimeMs: number; hash: string }>;
   records: IndexedCatalogRecord[];
@@ -41,6 +41,7 @@ interface CatalogCache {
 }
 
 interface IndexedCatalogRecord extends CatalogRecord {
+  sourceTags: string[];
   termFrequencies: Record<string, number>;
   documentLength: number;
 }
@@ -125,7 +126,7 @@ function loadCache(path: string): CatalogCache | undefined {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8")) as CatalogCache;
     if (
-      parsed.version === 2 &&
+      parsed.version === 3 &&
       parsed.files &&
       Array.isArray(parsed.records) &&
       parsed.postings &&
@@ -148,12 +149,7 @@ function recordsForMonth(
   const path = normalizeRelativePath(relative(workspacePath, filePath));
   return storage.readKnowledge(month).map((rawEntry) => {
     const entry = storage.sanitizeKnowledgeEntry(rawEntry);
-    const tags = [
-      ...new Set([
-        ...(entry.tags ?? []),
-        ...deriveAutomaticTags(entry.title, entry.body),
-      ]),
-    ].slice(0, 8);
+    const sourceTags = [...new Set(entry.tags ?? [])].slice(0, 12);
     const summary = entry.summary || extractiveSummary(entry.body);
     const id = digest(
       [path, entry.date, entry.title, entry.sourceId ?? "", entry.body].join(
@@ -174,7 +170,7 @@ function recordsForMonth(
     };
     const bodyLength = addTerms(entry.body, 1);
     const titleLength = addTerms(entry.title, 3);
-    const tagLength = tags.reduce((count, tag) => count + addTerms(tag, 2), 0);
+    const tagLength = sourceTags.reduce((count, tag) => count + addTerms(tag, 2), 0);
     const summaryLength = addTerms(summary, 1);
 
     return {
@@ -185,7 +181,8 @@ function recordsForMonth(
       workspace: entry.workspace ? tildifyPath(entry.workspace) : "",
       category: entry.category,
       summary,
-      tags,
+      tags: sourceTags,
+      sourceTags,
       termFrequencies,
       documentLength: Math.max(
         bodyLength + titleLength + tagLength + summaryLength,
@@ -217,6 +214,44 @@ function buildPostings(records: IndexedCatalogRecord[]): {
     postings,
     averageLength: records.length > 0 ? totalLength / records.length : 0,
   };
+}
+
+function applyAutomaticTags(
+  records: IndexedCatalogRecord[],
+): IndexedCatalogRecord[] {
+  const documentFrequency = new Map<string, number>();
+  for (const record of records) {
+    for (const term of Object.keys(record.termFrequencies)) {
+      documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1);
+    }
+  }
+
+  return records.map((record) => {
+    const sourceTags = record.sourceTags.slice(0, 8);
+    const automatic = Object.entries(record.termFrequencies)
+      .filter(([term]) => !STOP_WORDS.has(term))
+      .map(([term, tf]) => {
+        const frequency = documentFrequency.get(term) ?? 0;
+        const idf = Math.log(
+          1 + (records.length - frequency + 0.5) / (frequency + 0.5),
+        );
+        const score = (tf / (tf + 1.2)) * idf;
+        return { term, score, frequency };
+      })
+      .filter(
+        (item) =>
+          records.length <= 2 || item.frequency / records.length <= 0.75,
+      )
+      .sort((a, b) => b.score - a.score || a.term.localeCompare(b.term))
+      .map((item) => item.term);
+    const tags = [
+      ...new Set([
+        ...sourceTags,
+        ...automatic.slice(0, Math.max(0, 8 - sourceTags.length)),
+      ]),
+    ];
+    return { ...record, tags };
+  });
 }
 
 export function buildLocalCatalog(
@@ -273,7 +308,9 @@ export function buildLocalCatalog(
     }
   }
 
-  const records = months.flatMap((month) => recordsByMonth.get(month) ?? []);
+  const records = applyAutomaticTags(
+    months.flatMap((month) => recordsByMonth.get(month) ?? []),
+  );
   const index =
     updatedMonths.length === 0 && previous?.redactionHash === redactionHash
       ? {
@@ -282,7 +319,7 @@ export function buildLocalCatalog(
         }
       : buildPostings(records);
   const cache: CatalogCache = {
-    version: 2,
+    version: 3,
     redactionHash,
     files: currentFiles,
     records,
@@ -392,6 +429,7 @@ function indexPublicRecord(record: CatalogRecord): IndexedCatalogRecord {
     record.tags.reduce((total, tag) => total + add(tag, 2), 0);
   return {
     ...record,
+    sourceTags: record.tags,
     termFrequencies,
     documentLength: Math.max(length, 1),
   };

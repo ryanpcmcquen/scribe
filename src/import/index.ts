@@ -17,7 +17,6 @@ import {
 } from "path";
 import { isIP } from "net";
 import { isDate, localDate } from "../date";
-import { deriveAutomaticTags } from "../catalog";
 import { resolvePath, tildifyPath } from "../config";
 import { KnowledgeEntry } from "../storage";
 
@@ -191,12 +190,9 @@ function sourceEntry(
     categoryValue === "work-log"
       ? categoryValue
       : inferCategory(document.title, document.body);
-  const tags = [
-    ...new Set([
-      ...(document.tags ?? []).map((tag) => tag.replace(/^#/, "").trim()),
-      ...deriveAutomaticTags(document.title, document.body),
-    ]),
-  ].slice(0, 12);
+  const tags = [...new Set(
+    (document.tags ?? []).map((tag) => tag.replace(/^#/, "").trim()),
+  )].slice(0, 12);
   const workspace = options.workspace
     ? tildifyPath(resolvePath(options.workspace))
     : document.workspace ??

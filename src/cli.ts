@@ -824,9 +824,18 @@ function commandContext(args: ParsedArgs, config: ScribeConfig): number {
     (args.positionals.length > 0 ? args.positionals.join(" ").trim() : undefined);
   const limitRaw = flagString(args.flags, "limit");
   const limit = limitRaw !== undefined ? Number.parseInt(limitRaw, 10) : undefined;
+  const maxTokensRaw = flagString(args.flags, "max-tokens");
+  const maxTokens =
+    maxTokensRaw !== undefined ? Number.parseInt(maxTokensRaw, 10) : undefined;
 
   if (limit !== undefined && (!Number.isFinite(limit) || limit <= 0)) {
     throw new Error(`invalid limit "${limitRaw}" (expected positive integer)`);
+  }
+  if (
+    maxTokens !== undefined &&
+    (!Number.isInteger(maxTokens) || maxTokens < 128 || maxTokens > 100_000)
+  ) {
+    throw new Error(`invalid max-tokens "${maxTokensRaw}" (expected 128-100000)`);
   }
 
   const scribe = new Scribe({
@@ -835,7 +844,7 @@ function commandContext(args: ParsedArgs, config: ScribeConfig): number {
     autoPush: false,
     redactionLiterals: config.redactionLiterals,
   });
-  const pack = scribe.context({ workspace, query, limit });
+  const pack = scribe.context({ workspace, query, limit, maxTokens });
 
   if (json) {
     printJson({ ok: true, ...pack });
@@ -1483,6 +1492,12 @@ Import options:
 Read options:
   --month <YYYY-MM>
   --all
+
+Context options:
+  --repo <path>
+  --query <text>
+  --limit <N>
+  --max-tokens <N>     Approximate output token budget (128-100000)
 
 Verify options:
   --history            Scan reachable Git history for likely secrets

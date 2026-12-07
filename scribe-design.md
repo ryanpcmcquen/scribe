@@ -3,7 +3,7 @@
 > Status: implemented core, capture reliability, reminder lifecycle, search/context,
 > Flint merge, sync/rebase, redaction, stats, packaging checks, concurrency locking,
 > multi-source import, local BM25 catalog, and automatic journal README index.
-> Updated on 2026-11-18.
+> Updated on 2026-11-25.
 
 ## Purpose
 
@@ -82,8 +82,8 @@ Scribe ships a dependency-free Node CLI (`src/cli.ts`):
   HTTP(S) sources locally. It retains provenance, deduplicates unchanged source records, and
   batches writes into a single commit/push.
 - The local AI catalog is generated without model/API calls. It uses extractive summaries and
-  automatically derived keyword tags, refreshes changed months incrementally after captures,
-  and returns compact BM25-ranked search results with links to canonical Markdown.
+  automatically derived, rarity-weighted keyword tags, refreshes changed months incrementally
+  after captures, and returns compact BM25-ranked search results with links to canonical Markdown.
 - Config defaults to `~/.config/scribe/config.json` (XDG-aware) with `workspace`, `remote`,
   `agent`, `autoCommit`, and `autoPush` keys. Precedence is flags → environment → config →
   defaults.
@@ -213,6 +213,8 @@ Flint produces a ranked focus list and overview from this merged input.
 ## Implemented capabilities
 
 - Cross-month search and compact context retrieval.
+- Approximate token-budgeted context packs with relative Markdown source paths and original
+  entry headings.
 - Reminder lifecycle (`done`, `snooze`, `reopen`) and active-reminder focus integration.
 - Multi-source focus composition consumed by Flint's morning brief.
 - Multi-machine Git synchronization with rebase retry, plus local process locking to
@@ -236,7 +238,7 @@ Flint produces a ranked focus list and overview from this merged input.
 ## Next steps
 
 - Observe the package install and sync flows in regular use before adding more features.
-- Add a token-budget option to `scribe context` and include entry-level source references.
+- Tune automatic tag relevance based on real catalog searches and context-pack results.
 - Expand import adapters only when actual source formats require more than the current generic
   Markdown, structured-data, HTML, Git, and URL readers.
 - Periodically recheck agent skill destination paths against upstream conventions.
