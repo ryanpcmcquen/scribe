@@ -28,14 +28,17 @@ import {
 import {
   AgentStopPayload,
   agentSkillStatuses,
+  claudeStopHookStatus,
   gitHooksStatusInDir,
   gitHookStatus,
   installAgentSkills,
+  installClaudeStopHook,
   installGitHook,
   installGitHooksInDir,
   parseAgentSkillTarget,
   runAgentStopHook,
   runPostCommitHook,
+  uninstallClaudeStopHook,
   uninstallGitHook,
   uninstallGitHooksInDir,
 } from "./hooks";
@@ -83,6 +86,7 @@ const BOOLEAN_FLAGS = new Set([
   "all-agents",
   "allow-private-network",
   "bullets",
+  "claude-stop",
   "dry-run",
   "force",
   "git",
@@ -1281,6 +1285,7 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
   const useAllAgents = flagBool(args.flags, "all-agents");
   const useSkills = flagBool(args.flags, "skills") || useAllAgents;
   const requestedAgent = flagString(args.flags, "agent");
+  const useClaudeStopHook = flagBool(args.flags, "claude-stop");
   if (useAllAgents && requestedAgent) {
     throw new Error("use either --all-agents or --agent, not both");
   }
@@ -1289,7 +1294,9 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
       ? parseAgentSkillTarget(requestedAgent)
       : "opencode";
   const useGit =
-    flagBool(args.flags, "git") || Boolean(scanDir) || !useSkills;
+    flagBool(args.flags, "git") ||
+    Boolean(scanDir) ||
+    (!useSkills && !useClaudeStopHook);
 
   if (action === "install") {
     const gitHooks =
@@ -1298,6 +1305,9 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
         : undefined;
     const gitResult =
       useGit && !scanDir ? installGitHook(repoPath) : undefined;
+    const claudeStopHook = useClaudeStopHook
+      ? installClaudeStopHook()
+      : undefined;
     const installedSkills = useSkills
       ? installAgentSkills({
           agents: useAllAgents ? undefined : [selectedSkillAgent],
@@ -1317,6 +1327,7 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
       ok: true,
       ...(gitResult ? { gitHook: gitResult } : {}),
       ...(gitHooks ? { gitHooks } : {}),
+      ...(claudeStopHook ? { claudeStopHook } : {}),
       ...(skillResult
         ? {
             openCodeSkill: {
@@ -1347,6 +1358,11 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
           );
         }
       }
+      if (claudeStopHook) {
+        console.log(
+          `Installed Claude Code Stop hook: ${claudeStopHook.settingsPath}`,
+        );
+      }
       if (skillResult) {
         console.log(`Installed OpenCode skill: ${skillResult.skillPath}`);
       }
@@ -1364,8 +1380,15 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
       const gitHooks = uninstallGitHooksInDir(scanDir, {
         skipWorkspace: config.workspace,
       });
+      const claudeStopHook = useClaudeStopHook
+        ? uninstallClaudeStopHook()
+        : undefined;
       if (json) {
-        printJson({ ok: true, gitHooks });
+        printJson({
+          ok: true,
+          gitHooks,
+          ...(claudeStopHook ? { claudeStopHook } : {}),
+        });
       } else {
         for (const item of gitHooks) {
           console.log(
@@ -1374,19 +1397,42 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
               : `No Scribe git hook found (${item.repo}): ${item.hookPath}`,
           );
         }
+        if (claudeStopHook) {
+          console.log(
+            claudeStopHook.removed
+              ? `Removed Claude Code Stop hook: ${claudeStopHook.settingsPath}`
+              : `No Scribe Claude Code Stop hook found: ${claudeStopHook.settingsPath}`,
+          );
+        }
       }
       return 0;
     }
 
-    const gitResult = uninstallGitHook(repoPath);
+    const gitResult = useGit ? uninstallGitHook(repoPath) : undefined;
+    const claudeStopHook = useClaudeStopHook
+      ? uninstallClaudeStopHook()
+      : undefined;
     if (json) {
-      printJson({ ok: true, gitHook: gitResult });
+      printJson({
+        ok: true,
+        ...(gitResult ? { gitHook: gitResult } : {}),
+        ...(claudeStopHook ? { claudeStopHook } : {}),
+      });
     } else {
-      console.log(
-        gitResult.removed
-          ? `Removed git post-commit hook: ${gitResult.hookPath}`
-          : `No Scribe git hook found at ${gitResult.hookPath}`,
-      );
+      if (gitResult) {
+        console.log(
+          gitResult.removed
+            ? `Removed git post-commit hook: ${gitResult.hookPath}`
+            : `No Scribe git hook found at ${gitResult.hookPath}`,
+        );
+      }
+      if (claudeStopHook) {
+        console.log(
+          claudeStopHook.removed
+            ? `Removed Claude Code Stop hook: ${claudeStopHook.settingsPath}`
+            : `No Scribe Claude Code Stop hook found: ${claudeStopHook.settingsPath}`,
+        );
+      }
     }
     return 0;
   }
@@ -1394,19 +1440,31 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
   if (action === "status") {
     const skillResults = useSkills
       ? agentSkillStatuses({
-          agents: useAllAgents ? undefined : ["opencode"],
+          agents: useAllAgents ? undefined : [selectedSkillAgent],
         })
+      : undefined;
+    const claudeStopHook = useClaudeStopHook
+      ? claudeStopHookStatus()
       : undefined;
     if (scanDir) {
       const gitHooks = gitHooksStatusInDir(scanDir, {
         skipWorkspace: config.workspace,
       });
       if (json) {
-        printJson({ ok: true, gitHooks });
+        printJson({
+          ok: true,
+          gitHooks,
+          ...(claudeStopHook ? { claudeStopHook } : {}),
+        });
       } else {
         for (const item of gitHooks) {
           console.log(
             `git post-commit hook (${item.repo}): ${item.installed ? "installed" : "not installed"} (${item.hookPath})`,
+          );
+        }
+        if (claudeStopHook) {
+          console.log(
+            `Claude Code Stop hook: ${claudeStopHook.installed ? "installed" : "not installed"} (${claudeStopHook.settingsPath})`,
           );
         }
       }
@@ -1419,6 +1477,7 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
         ok: true,
         ...(gitResult ? { gitHook: gitResult } : {}),
         ...(skillResults ? { agentSkills: skillResults } : {}),
+        ...(claudeStopHook ? { claudeStopHook } : {}),
       });
     } else {
       if (gitResult) {
@@ -1429,6 +1488,11 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
       for (const skill of skillResults ?? []) {
         console.log(
           `${skill.agent} skill: ${skill.installed ? "installed" : "not installed"} (${skill.skillPath})`,
+        );
+      }
+      if (claudeStopHook) {
+        console.log(
+          `Claude Code Stop hook: ${claudeStopHook.installed ? "installed" : "not installed"} (${claudeStopHook.settingsPath})`,
         );
       }
     }
@@ -1473,7 +1537,7 @@ Commands:
   sync       Sync journal repo (commit local changes, pull --rebase, push)
   mcp        Start the Model Context Protocol (MCP) server on stdio
   hook       Run an automatic capture hook (post-commit, agent-stop)
-  hooks      Install, uninstall, or check git hooks and agent skills
+  hooks      Install, uninstall, or check git hooks, Claude Stop hook, and skills
   doctor     Check config, workspace, git, and remote
   config     Show resolved configuration
   help       Show this help

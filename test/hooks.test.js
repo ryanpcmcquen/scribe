@@ -132,6 +132,133 @@ test("scribe hook agent-stop captures stdin payload and deduplicates", (t) => {
   assert.equal(secondOut.skipped, true);
 });
 
+test("Claude Code Stop payload captures last assistant message and skips continuation hooks", (t) => {
+  const dir = tempDir(t);
+  const env = {
+    SCRIBE_CONFIG: `${dir}/config.json`,
+    SCRIBE_WORKSPACE: `${dir}/journal`,
+    SCRIBE_AUTO_COMMIT: "false",
+    SCRIBE_AUTO_PUSH: "false",
+  };
+  const payload = {
+    hook_event_name: "Stop",
+    stop_hook_active: false,
+    cwd: `${dir}/app`,
+    last_assistant_message: "Implemented the importer.\n\nAdded safe retries.",
+  };
+
+  const captured = runCli(["hook", "agent-stop", "--stdin", "--json"], {
+    env,
+    input: JSON.stringify(payload),
+  });
+  assert.equal(captured.status, 0, captured.stderr);
+  assert.equal(parseJson(captured).entry.title, "Implemented the importer.");
+  assert.equal(parseJson(captured).entry.workspace, `${dir}/app`);
+
+  const continued = runCli(["hook", "agent-stop", "--stdin", "--json"], {
+    env,
+    input: JSON.stringify({
+      ...payload,
+      stop_hook_active: true,
+      last_assistant_message: "Do not capture this continuation.",
+    }),
+  });
+  assert.equal(continued.status, 0, continued.stderr);
+  assert.equal(parseJson(continued).skipped, true);
+  assert.match(parseJson(continued).reason, /already triggered a continuation/);
+});
+
+test("Claude Code Stop hook install, status, and uninstall preserve settings", (t) => {
+  const dir = tempDir(t);
+  const homeDir = `${dir}/home`;
+  const settingsPath = `${homeDir}/.claude/settings.json`;
+  const settings = {
+    model: "sonnet",
+    customSetting: { keep: true },
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "echo existing" }],
+        },
+      ],
+      Stop: [
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: "echo existing stop hook" }],
+        },
+      ],
+    },
+  };
+  mkdirSync(`${homeDir}/.claude`, { recursive: true });
+  writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+  const env = {
+    HOME: homeDir,
+    SCRIBE_CONFIG: `${dir}/config.json`,
+    SCRIBE_WORKSPACE: `${dir}/journal`,
+  };
+
+  const first = runCli(
+    ["hooks", "install", "--claude-stop", "--json"],
+    { env },
+  );
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(parseJson(first).claudeStopHook.installed, true);
+  const installedSettings = JSON.parse(readFileSync(settingsPath, "utf8"));
+  assert.deepEqual(installedSettings.model, settings.model);
+  assert.deepEqual(installedSettings.customSetting, settings.customSetting);
+  assert.deepEqual(installedSettings.hooks.PreToolUse, settings.hooks.PreToolUse);
+  assert.equal(installedSettings.hooks.Stop.length, 2);
+  assert.equal(
+    installedSettings.hooks.Stop.flatMap((group) => group.hooks).filter(
+      (hook) => hook.command === "scribe hook agent-stop --stdin",
+    ).length,
+    1,
+  );
+
+  const again = runCli(
+    ["hooks", "install", "--claude-stop", "--json"],
+    { env },
+  );
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(JSON.parse(readFileSync(settingsPath, "utf8")).hooks.Stop.length, 2);
+  const status = parseJson(
+    runCli(["hooks", "status", "--claude-stop", "--json"], { env }),
+  );
+  assert.equal(status.claudeStopHook.installed, true);
+
+  const uninstall = runCli(
+    ["hooks", "uninstall", "--claude-stop", "--json"],
+    { env },
+  );
+  assert.equal(uninstall.status, 0, uninstall.stderr);
+  assert.equal(parseJson(uninstall).claudeStopHook.removed, true);
+  const finalSettings = JSON.parse(readFileSync(settingsPath, "utf8"));
+  assert.deepEqual(finalSettings, settings);
+});
+
+test("Claude Code Stop hook refuses malformed settings without overwriting them", (t) => {
+  const dir = tempDir(t);
+  const homeDir = `${dir}/home`;
+  const settingsPath = `${homeDir}/.claude/settings.json`;
+  const original = "{ invalid json";
+  mkdirSync(`${homeDir}/.claude`, { recursive: true });
+  writeFileSync(settingsPath, original);
+  const result = runCli(
+    ["hooks", "install", "--claude-stop", "--json"],
+    {
+      env: {
+        HOME: homeDir,
+        SCRIBE_CONFIG: `${dir}/config.json`,
+        SCRIBE_WORKSPACE: `${dir}/journal`,
+      },
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(parseJson(result).error, /cannot parse Claude Code settings/);
+  assert.equal(readFileSync(settingsPath, "utf8"), original);
+});
+
 test("scribe hooks install, status, and uninstall preserve existing post-commit hooks", (t) => {
   if (!hasGit) return t.skip("git is not installed");
   const dir = tempDir(t);

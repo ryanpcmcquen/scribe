@@ -347,16 +347,21 @@ automatic mechanisms on top of the skills:
    - `scribe hooks install|status|uninstall --scan ~/code` bulk-manages
      `post-commit` hooks across every git repository under a directory while
      automatically skipping the Scribe journal workspace.
-   - `scribe hook agent-stop --stdin` accepts agent stop-hook JSON payloads (or
-     falls back to capturing today's latest commit in the workspace).
-    - `scribe hooks install --skills` syncs the OpenCode capture skill by default.
-      Select one with `--agent "Claude Code"` or use `--all-agents` to install
-      OpenCode, Claude Code, Codex, Cline, and Antigravity skills at once.
+   - `scribe hook agent-stop --stdin` accepts agent stop-hook JSON payloads,
+     captures Claude Code's `last_assistant_message`, and ignores continuation
+     Stop hooks; without a summary, it falls back to today's latest commit.
+   - `scribe hooks install --claude-stop` adds a managed Claude Code Stop hook
+     to `~/.claude/settings.json`. Existing settings and hooks are preserved;
+     use `scribe hooks status --claude-stop` to check it and
+     `scribe hooks uninstall --claude-stop` to remove it.
+   - `scribe hooks install --skills` syncs the OpenCode capture skill by default.
+     Select one with `--agent "Claude Code"` or use `--all-agents` to install
+     OpenCode, Claude Code, Codex, Cline, and Antigravity skills at once.
    - `scribe hooks status --skills --all-agents` checks the five global skill
-      destinations without printing skill contents.
-   - Global locations: OpenCode `~/.config/opencode/skills/`, Claude Code
-      `~/.claude/skills/`, Codex `~/.agents/skills/`, Cline `~/.cline/skills/`,
-      and Antigravity `~/.gemini/config/skills/`.
+     destinations without printing skill contents.
+   - Global skill locations: OpenCode `~/.config/opencode/skills/`, Claude Code
+     `~/.claude/skills/`, Codex `~/.agents/skills/`, Cline `~/.cline/skills/`,
+     and Antigravity `~/.gemini/config/skills/`.
 3. **OpenCode V2 server plugin (`dist/plugins/opencode.js`)** — registers the
     six Scribe tools natively, injects the Scribe capture directive into
     session context hooks so the model never forgets to record findings and

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "fs";
@@ -19,6 +20,163 @@ import { KnowledgeEntry } from "../storage";
 
 const HOOK_START = "# >>> scribe post-commit >>>";
 const HOOK_END = "# <<< scribe post-commit <<<";
+const CLAUDE_STOP_COMMAND = "scribe hook agent-stop --stdin";
+
+export interface ClaudeStopHookResult {
+  installed?: boolean;
+  removed?: boolean;
+  settingsPath: string;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function claudeSettingsPath(homeDir: string = homedir()): string {
+  return join(resolvePath(homeDir), ".claude", "settings.json");
+}
+
+function readClaudeSettings(settingsPath: string): JsonObject {
+  if (!existsSync(settingsPath)) return {};
+
+  let settings: unknown;
+  try {
+    settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+  } catch {
+    throw new Error(`cannot parse Claude Code settings at ${settingsPath}`);
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    throw new Error(`Claude Code settings must contain a JSON object: ${settingsPath}`);
+  }
+  return settings as JsonObject;
+}
+
+function claudeStopGroups(settings: JsonObject, settingsPath: string): JsonObject[] {
+  const hooks = settings.hooks;
+  if (hooks === undefined) return [];
+  if (!hooks || typeof hooks !== "object" || Array.isArray(hooks)) {
+    throw new Error(`Claude Code hooks must contain a JSON object: ${settingsPath}`);
+  }
+  const stop = (hooks as JsonObject).Stop;
+  if (stop === undefined) return [];
+  if (!Array.isArray(stop)) {
+    throw new Error(`Claude Code Stop hooks must be an array: ${settingsPath}`);
+  }
+  for (const group of stop) {
+    if (!group || typeof group !== "object" || Array.isArray(group)) {
+      throw new Error(`Claude Code Stop hook entries must be objects: ${settingsPath}`);
+    }
+    const handlers = (group as JsonObject).hooks;
+    if (!Array.isArray(handlers)) {
+      throw new Error(`Claude Code Stop hook handlers must be arrays: ${settingsPath}`);
+    }
+    if (handlers.some((handler) => !handler || typeof handler !== "object" || Array.isArray(handler))) {
+      throw new Error(`Claude Code Stop hook handlers must be objects: ${settingsPath}`);
+    }
+  }
+  return stop as JsonObject[];
+}
+
+function isScribeClaudeStopHandler(handler: JsonObject): boolean {
+  return handler.type === "command" && handler.command === CLAUDE_STOP_COMMAND;
+}
+
+function writeClaudeSettings(settingsPath: string, settings: JsonObject): void {
+  mkdirSync(dirname(settingsPath), { recursive: true, mode: 0o700 });
+  const temporaryPath = `${settingsPath}.scribe-tmp`;
+  try {
+    writeFileSync(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, {
+      mode: 0o600,
+    });
+    renameSync(temporaryPath, settingsPath);
+  } catch (error) {
+    rmSync(temporaryPath, { force: true });
+    throw error;
+  }
+}
+
+export function installClaudeStopHook(
+  options: { homeDir?: string } = {},
+): ClaudeStopHookResult {
+  const settingsPath = claudeSettingsPath(options.homeDir);
+  const settings = readClaudeSettings(settingsPath);
+  const hooks =
+    settings.hooks && typeof settings.hooks === "object" && !Array.isArray(settings.hooks)
+      ? (settings.hooks as JsonObject)
+      : {};
+  const groups = claudeStopGroups(settings, settingsPath);
+  if (
+    groups.some((group) =>
+      (group.hooks as JsonObject[]).some(isScribeClaudeStopHandler),
+    )
+  ) {
+    return { installed: true, settingsPath };
+  }
+
+  const nextSettings = {
+    ...settings,
+    hooks: {
+      ...hooks,
+      Stop: [
+        ...(Array.isArray(hooks.Stop) ? hooks.Stop : []),
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: CLAUDE_STOP_COMMAND }],
+        },
+      ],
+    },
+  };
+  writeClaudeSettings(settingsPath, nextSettings);
+  return { installed: true, settingsPath };
+}
+
+export function uninstallClaudeStopHook(
+  options: { homeDir?: string } = {},
+): ClaudeStopHookResult {
+  const settingsPath = claudeSettingsPath(options.homeDir);
+  if (!existsSync(settingsPath)) return { removed: false, settingsPath };
+
+  const settings = readClaudeSettings(settingsPath);
+  const groups = claudeStopGroups(settings, settingsPath);
+  let removed = false;
+  const nextStop = groups.flatMap((group) => {
+    const handlers = group.hooks as JsonObject[];
+    const remaining = handlers.filter((handler) => {
+      const managed = isScribeClaudeStopHandler(handler);
+      removed ||= managed;
+      return !managed;
+    });
+    if (
+      remaining.length === 0 &&
+      group.matcher === "" &&
+      Object.keys(group).every((key) => key === "matcher" || key === "hooks")
+    ) {
+      return [];
+    }
+    return [{ ...group, hooks: remaining }];
+  });
+
+  if (removed) {
+    const hooks = settings.hooks as JsonObject;
+    const nextHooks = { ...hooks };
+    if (nextStop.length > 0) nextHooks.Stop = nextStop;
+    else delete nextHooks.Stop;
+    const nextSettings = { ...settings };
+    if (Object.keys(nextHooks).length > 0) nextSettings.hooks = nextHooks;
+    else delete nextSettings.hooks;
+    writeClaudeSettings(settingsPath, nextSettings);
+  }
+  return { removed, settingsPath };
+}
+
+export function claudeStopHookStatus(
+  options: { homeDir?: string } = {},
+): ClaudeStopHookResult {
+  const settingsPath = claudeSettingsPath(options.homeDir);
+  const settings = readClaudeSettings(settingsPath);
+  const installed = claudeStopGroups(settings, settingsPath).some((group) =>
+    (group.hooks as JsonObject[]).some(isScribeClaudeStopHandler),
+  );
+  return { installed, settingsPath };
+}
 
 export interface HookCaptureOutcome extends Partial<CaptureResult> {
   ok: boolean;
@@ -237,6 +395,14 @@ export async function runAgentStopHook(
   config: ScribeConfig,
   payload: AgentStopPayload = {},
 ): Promise<HookCaptureOutcome> {
+  if (payload.stop_hook_active) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: "stop hook already triggered a continuation",
+    };
+  }
+
   const workspaceDir = resolvePath(
     payload.workspace ?? payload.repo ?? payload.cwd ?? process.cwd(),
   );
@@ -246,6 +412,7 @@ export async function runAgentStopHook(
   const rawSummary = (
     payload.summary ??
     payload.transcript_summary ??
+    payload.last_assistant_message ??
     payload.body ??
     ""
   ).trim();
