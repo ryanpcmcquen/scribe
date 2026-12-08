@@ -33,7 +33,7 @@ import {
   installAgentSkills,
   installGitHook,
   installGitHooksInDir,
-  installOpenCodeSkill,
+  parseAgentSkillTarget,
   runAgentStopHook,
   runPostCommitHook,
   uninstallGitHook,
@@ -1280,6 +1280,14 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
   const scanDir = flagString(args.flags, "scan");
   const useAllAgents = flagBool(args.flags, "all-agents");
   const useSkills = flagBool(args.flags, "skills") || useAllAgents;
+  const requestedAgent = flagString(args.flags, "agent");
+  if (useAllAgents && requestedAgent) {
+    throw new Error("use either --all-agents or --agent, not both");
+  }
+  const selectedSkillAgent =
+    useSkills && requestedAgent
+      ? parseAgentSkillTarget(requestedAgent)
+      : "opencode";
   const useGit =
     flagBool(args.flags, "git") || Boolean(scanDir) || !useSkills;
 
@@ -1290,10 +1298,19 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
         : undefined;
     const gitResult =
       useGit && !scanDir ? installGitHook(repoPath) : undefined;
+    const installedSkills = useSkills
+      ? installAgentSkills({
+          agents: useAllAgents ? undefined : [selectedSkillAgent],
+        })
+      : undefined;
     const skillResult =
-      useSkills && !useAllAgents ? installOpenCodeSkill() : undefined;
+      !useAllAgents && selectedSkillAgent === "opencode"
+        ? installedSkills?.[0]
+        : undefined;
     const agentSkills =
-      useSkills && useAllAgents ? installAgentSkills() : undefined;
+      useAllAgents || (requestedAgent && selectedSkillAgent !== "opencode")
+        ? installedSkills
+        : undefined;
     const openCodeFromAll = agentSkills?.find((s) => s.agent === "opencode");
 
     const payload = {
@@ -1301,7 +1318,12 @@ function commandHooks(args: ParsedArgs, config: ScribeConfig): number {
       ...(gitResult ? { gitHook: gitResult } : {}),
       ...(gitHooks ? { gitHooks } : {}),
       ...(skillResult
-        ? { openCodeSkill: skillResult }
+        ? {
+            openCodeSkill: {
+              installed: skillResult.installed,
+              skillPath: skillResult.skillPath,
+            },
+          }
         : openCodeFromAll
           ? {
               openCodeSkill: {

@@ -528,6 +528,25 @@ export const ALL_SKILL_AGENTS: AgentSkillTarget[] = [
   "antigravity",
 ];
 
+export function parseAgentSkillTarget(value: string): AgentSkillTarget {
+  const normalized = value.toLowerCase().replace(/[^a-z]/g, "");
+  const targets: Record<string, AgentSkillTarget> = {
+    opencode: "opencode",
+    claude: "claude-code",
+    claudecode: "claude-code",
+    codex: "codex",
+    cline: "cline",
+    antigravity: "antigravity",
+  };
+  const target = targets[normalized];
+  if (!target) {
+    throw new Error(
+      `unknown skill agent "${value}" (expected OpenCode, Claude Code, Codex, Cline, or Antigravity)`,
+    );
+  }
+  return target;
+}
+
 export interface AgentSkillInstallResult {
   agent: AgentSkillTarget;
   installed: boolean;

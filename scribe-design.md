@@ -60,7 +60,7 @@ Scribe ships a dependency-free Node CLI (`src/cli.ts`):
     scribe sync [--message <msg>] [--no-commit] [--no-push] [--json]
     scribe mcp
     scribe hook <post-commit|agent-stop> [--repo <path>] [--stdin] [--json]
-    scribe hooks <install|uninstall|status> [--git] [--repo <path>] [--scan <dir>] [--skills] [--all-agents] [--json]
+    scribe hooks <install|uninstall|status> [--git] [--repo <path>] [--scan <dir>] [--skills] [--agent <name>] [--all-agents] [--json]
     scribe doctor [--json]
     scribe config [--json]
 

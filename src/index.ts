@@ -66,6 +66,7 @@ export {
   installGitHook,
   installGitHooksInDir,
   installOpenCodeSkill,
+  parseAgentSkillTarget,
   runAgentStopHook,
   runPostCommitHook,
   uninstallGitHook,

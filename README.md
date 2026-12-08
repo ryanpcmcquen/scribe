@@ -349,10 +349,9 @@ automatic mechanisms on top of the skills:
      automatically skipping the Scribe journal workspace.
    - `scribe hook agent-stop --stdin` accepts agent stop-hook JSON payloads (or
      falls back to capturing today's latest commit in the workspace).
-   - `scribe hooks install --skills` syncs the OpenCode capture skill into
-      `~/.config/opencode/skills/scribe-capture/SKILL.md`; add `--all-agents` to
-      sync skill templates for OpenCode, Claude Code, Codex, Cline, and
-      Antigravity at once.
+    - `scribe hooks install --skills` syncs the OpenCode capture skill by default.
+      Select one with `--agent "Claude Code"` or use `--all-agents` to install
+      OpenCode, Claude Code, Codex, Cline, and Antigravity skills at once.
    - `scribe hooks status --skills --all-agents` checks the five global skill
       destinations without printing skill contents.
    - Global locations: OpenCode `~/.config/opencode/skills/`, Claude Code

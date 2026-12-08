@@ -14,6 +14,7 @@ const {
   agentSkillPathForAgent,
   agentSkillStatuses,
   installAgentSkills,
+  parseAgentSkillTarget,
 } = require("../dist/hooks/index.js");
 const { parseJson, runCli, tempDir } = require("./helpers");
 
@@ -249,6 +250,56 @@ test("installAgentSkills installs skill templates for all five supported agents"
     ["opencode"],
   );
   assert.ok(status.agentSkills.every((item) => item.installed === true));
+});
+
+test("Claude Code agent selection installs only the Claude skill even with a spaced name", (t) => {
+  const dir = tempDir(t);
+  const homeDir = `${dir}/home`;
+  const configHome = `${dir}/config`;
+  const env = {
+    HOME: homeDir,
+    XDG_CONFIG_HOME: configHome,
+    SCRIBE_CONFIG: `${dir}/scribe-config.json`,
+    SCRIBE_WORKSPACE: `${dir}/journal`,
+  };
+
+  assert.equal(parseAgentSkillTarget("Claude Code"), "claude-code");
+  assert.equal(parseAgentSkillTarget("codex"), "codex");
+
+  const install = runCli(
+    ["hooks", "install", "--skills", "--agent", "Claude", "Code", "--json"],
+    { env },
+  );
+  assert.equal(install.status, 0, install.stderr);
+  const result = parseJson(install);
+  assert.equal(result.agentSkills.length, 1);
+  assert.equal(result.agentSkills[0].agent, "claude-code");
+  assert.ok(
+    existsSync(
+      `${homeDir}/.claude/skills/scribe-capture/SKILL.md`,
+    ),
+  );
+  assert.equal(
+    existsSync(
+      `${configHome}/opencode/skills/scribe-capture/SKILL.md`,
+    ),
+    false,
+  );
+
+  const conflict = runCli(
+    [
+      "hooks",
+      "install",
+      "--skills",
+      "--all-agents",
+      "--agent",
+      "codex",
+      "--json",
+    ],
+    { env },
+  );
+  assert.equal(conflict.status, 1);
+  assert.match(parseJson(conflict).error, /either --all-agents or --agent/);
 });
 
 test("createOpenCodePlugin registers tools and injects context directive", async (t) => {
