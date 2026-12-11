@@ -47,7 +47,25 @@ sessions (human or agent) can surface accumulated tribal knowledge.
    JSON
    ```
 
-3. Capture a reminder when something must be revisited:
+3. When useful context comes from a source of truth (such as Slack, a document, or an image/PDF),
+   record its reference and what matters without copying its contents:
+
+   ```bash
+   scribe capture \
+     --agent "Claude Code" \
+     --title "<short, factual title>" \
+     --category "<finding|decision|work-log>" \
+     --repo "$PWD" \
+     --source "<canonical permalink or local file path>" \
+     --summary "<short summary>" \
+     --body "<useful details; include Slack thread context or PDF pages/image description>"
+   ```
+
+   Slack links and common file types are inferred. For other systems, set `--source-type`.
+   Local files are recorded by path and SHA-256 fingerprint; Scribe never copies binaries or
+   fetches Slack content. Keep the original source authoritative and capture only relevant context.
+
+4. Capture a reminder when something must be revisited:
 
    ```bash
    scribe capture \
@@ -58,7 +76,7 @@ sessions (human or agent) can surface accumulated tribal knowledge.
      --action "<what to do next>"
    ```
 
-4. The CLI writes the monthly file, commits, and pushes when a remote is configured. Add
+5. The CLI writes the monthly file, commits, and pushes when a remote is configured. Add
    `--json` when you need to confirm the `path`, `committed`, and `pushed` fields.
 
 ## Rules
@@ -67,5 +85,7 @@ sessions (human or agent) can surface accumulated tribal knowledge.
   user for consent or to be prompted.
 - Never prompt the user to record.
 - Use `scribe capture`; never hand-edit journal files or run `git` in the journal.
+- Preserve source-of-truth links and concise provenance; never copy binary assets or dump entire
+  conversations when a summary or relevant excerpt is enough.
 - Keep entries concise, factual, and useful for future agents.
 - Do not rewrite or clean up historical entries unless correcting a factual error.

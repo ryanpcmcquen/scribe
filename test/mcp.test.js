@@ -53,6 +53,8 @@ test("ScribeMcpServer lists tools, captures entries, and reads resources", async
         category: "decision",
         workspace: `${dir}/project`,
         body: "Captured over MCP with ORG_PRIVATE_VALUE.",
+        source: "https://acme.slack.com/archives/C123/p1760000000000000",
+        summary: "The Slack thread records the storage decision.",
       },
     },
   });
@@ -62,6 +64,15 @@ test("ScribeMcpServer lists tools, captures entries, and reads resources", async
   assert.equal(
     capturedPayload.entry.body,
     "Captured over MCP with [REDACTED_CUSTOM].",
+  );
+  assert.equal(capturedPayload.entry.sourceType, "slack");
+  assert.equal(
+    capturedPayload.entry.sourceId,
+    "https://acme.slack.com/archives/C123/p1760000000000000",
+  );
+  assert.equal(
+    capturedPayload.entry.summary,
+    "The Slack thread records the storage decision.",
   );
   assert.doesNotMatch(captureRes.result.content[0].text, /ORG_PRIVATE_VALUE/);
 

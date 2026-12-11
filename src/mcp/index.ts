@@ -7,6 +7,7 @@ import {
 } from "../config";
 import { currentMonth, isDate, isMonth, localDate } from "../date";
 import { Scribe } from "../scribe";
+import { prepareSourceReference } from "../source";
 import {
   effectiveReminderStatus,
   KnowledgeEntry,
@@ -37,7 +38,7 @@ export const MCP_TOOLS = [
   {
     name: "scribe_capture",
     description:
-      "Record an engineering finding, architectural decision, work-log entry, or pending reminder into the Scribe markdown knowledge base.",
+      "Record engineering knowledge or a reminder in Markdown, optionally linked to a source of truth. Source files are referenced and fingerprinted, never copied.",
     inputSchema: {
       type: "object",
       properties: {
@@ -58,6 +59,26 @@ export const MCP_TOOLS = [
         body: {
           type: "string",
           description: "Concise markdown body describing context, rationale, or work completed.",
+        },
+        source: {
+          type: "string",
+          description: "Optional source URL, permalink, or local file path. Binaries are never copied.",
+        },
+        sourceId: {
+          type: "string",
+          description: "Optional stable source identifier; defaults to a file SHA-256 or the source locator.",
+        },
+        sourceType: {
+          type: "string",
+          description: "Optional source type such as slack, pdf, image, notion, or url; inferred when omitted.",
+        },
+        sourceHash: {
+          type: "string",
+          description: "Optional SHA-256 hex digest for a remote source; local files are hashed automatically.",
+        },
+        summary: {
+          type: "string",
+          description: "Optional concise summary of the source for context and retrieval.",
         },
         workspace: {
           type: "string",
@@ -261,10 +282,10 @@ export const MCP_RESOURCES = [
   },
 ] as const;
 
-function buildMcpEntry(
+async function buildMcpEntry(
   args: Record<string, unknown>,
   config: ScribeConfig,
-): ScribeEntry {
+): Promise<ScribeEntry> {
   const date = typeof args.date === "string" && args.date ? args.date : localDate();
   if (!isDate(date)) {
     throw new Error(`invalid date "${date}" (expected YYYY-MM-DD)`);
@@ -291,6 +312,15 @@ function buildMcpEntry(
   }
 
   if (kind === "reminder") {
+    if (
+      args.source ||
+      args.sourceId ||
+      args.sourceType ||
+      args.sourceHash ||
+      args.summary
+    ) {
+      throw new Error("source references can only be attached to knowledge entries");
+    }
     const priority = typeof args.priority === "string" ? args.priority : "p2";
     if (!["p1", "p2", "p3"].includes(priority)) {
       throw new Error(`invalid priority "${priority}" (expected p1, p2, or p3)`);
@@ -320,6 +350,31 @@ function buildMcpEntry(
     typeof args.workspace === "string" && args.workspace.trim()
       ? args.workspace
       : process.cwd();
+  const rawSource = typeof args.source === "string" ? args.source : undefined;
+  if (
+    !rawSource &&
+    (args.sourceId !== undefined ||
+      args.sourceType !== undefined ||
+      args.sourceHash !== undefined)
+  ) {
+    throw new Error("source ID, type, and hash require a source locator");
+  }
+  const sourceReference = rawSource
+    ? await prepareSourceReference(rawSource, {
+        sourceId:
+          typeof args.sourceId === "string" ? args.sourceId : undefined,
+        sourceType:
+          typeof args.sourceType === "string" ? args.sourceType : undefined,
+        sourceHash:
+          typeof args.sourceHash === "string" ? args.sourceHash : undefined,
+      })
+    : undefined;
+  const body = typeof args.body === "string" ? args.body : "";
+  const summary =
+    typeof args.summary === "string" && args.summary ? args.summary : undefined;
+  if (sourceReference && !body.trim() && !summary?.trim()) {
+    throw new Error("source captures require a body or summary describing the source");
+  }
 
   return {
     date,
@@ -330,7 +385,9 @@ function buildMcpEntry(
         ? args.agent.trim()
         : config.agent,
     category: category as KnowledgeEntry["category"],
-    body: typeof args.body === "string" ? args.body : "",
+    body: body.trim() ? body : summary ?? "",
+    ...(sourceReference ?? {}),
+    ...(summary ? { summary } : {}),
   };
 }
 
@@ -464,7 +521,7 @@ export class ScribeMcpServer {
 
       switch (name) {
         case "scribe_capture": {
-          const entry = buildMcpEntry(args, config);
+          const entry = await buildMcpEntry(args, config);
           const scribe = this.createScribe(config, false);
           const sanitizedEntry =
             "category" in entry

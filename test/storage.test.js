@@ -23,6 +23,11 @@ test("knowledge entries round-trip through monthly files", (t) => {
     agent: "OpenCode",
     category: "decision",
     body: "Split storage by month.\n\nKeeps diffs small.",
+    source: "https://acme.slack.com/archives/C123/p1760000000000000",
+    sourceId: "slack-thread-123",
+    sourceType: "slack",
+    sourceHash: "a".repeat(64),
+    summary: "Monthly Markdown files were selected.",
   });
 
   assert.equal(path, `${dir}/knowledge/2026-11/2026-11-knowledge.md`);
@@ -39,6 +44,11 @@ test("knowledge entries round-trip through monthly files", (t) => {
       agent: "OpenCode",
       category: "decision",
       body: "Split storage by month.\n\nKeeps diffs small.",
+      source: "https://acme.slack.com/archives/C123/p1760000000000000",
+      sourceId: "slack-thread-123",
+      sourceType: "slack",
+      sourceHash: "a".repeat(64),
+      summary: "Monthly Markdown files were selected.",
     },
   ]);
 });

@@ -45,7 +45,7 @@ works, without asking the user anything or requiring manual recording.
 Scribe ships a dependency-free Node CLI (`src/cli.ts`):
 
     scribe init
-    scribe capture --title <title> --category <category> --body <markdown>
+    scribe capture --title <title> --category <category> --body <markdown> [--source <URL|path>] [--summary <text>]
     # JSON entry from stdin
     scribe capture --stdin
     scribe import <path-or-url> [--format <format>] [--dry-run] [--json]
@@ -66,6 +66,8 @@ Scribe ships a dependency-free Node CLI (`src/cli.ts`):
 
 - Capture validates local dates, writes the monthly file, commits, and pushes when a remote
   exists. `--dry-run` validates without writing.
+- Source capture stores Markdown references, summaries, and local-file hashes; it never copies
+  binary assets or fetches Slack content.
 - Capture, reminder updates, and sync are serialized by a per-journal process lock on the
   current machine. Git rebase handles remote changes from other machines; conflicts fail
   visibly without an automatic conflict resolution.

@@ -139,6 +139,31 @@ scribe capture --stdin --agent OpenCode --repo "$PWD" <<'JSON'
 JSON
 ```
 
+Record source-of-truth context without copying the source. Slack permalinks are
+recognized automatically; local files are recorded by path, inferred type, and
+SHA-256 fingerprint. The body should capture the useful description, decision,
+or excerpt (include page numbers, authors, or thread context when relevant).
+
+```bash
+scribe capture \
+  --title "Slack decision: retain monthly Markdown files" \
+  --source "https://acme.slack.com/archives/C123/p1760000000000000" \
+  --summary "The storage discussion settled on monthly files." \
+  --body "In #architecture, Alex and Sam agreed to keep Markdown split by month."
+
+scribe capture \
+  --title "Design review PDF: import pipeline" \
+  --source "./docs/import-review.pdf" \
+  --body "Pages 4–5 describe the approved import flow and retry behavior."
+```
+
+For `--stdin`, the same fields are `source`, `sourceId`, `sourceType`,
+`sourceHash`, and `summary`. `sourceId` defaults to the permalink or local
+file's SHA-256; `source-type` is inferred from Slack links and common file
+extensions, and can be set explicitly for other systems. Scribe records
+references and summaries only: it never copies image/PDF binaries or fetches
+Slack content. The original source remains authoritative.
+
 Reminder (inferred when priority/context/action are present):
 
 ```bash
@@ -307,6 +332,11 @@ Capture options:
 | `--repo <path>` | Workspace/repo the entry applies to |
 | `--category <finding\|decision\|work-log>` | Knowledge category |
 | `--body <markdown>` | Knowledge body or reminder action |
+| `--source <URL\|path>` | Source permalink or local file reference |
+| `--source-id <id>` | Stable identifier for a source or conversation |
+| `--source-type <type>` | Source system or asset type (inferred when possible) |
+| `--source-hash <sha256>` | SHA-256 for a remote source |
+| `--summary <text>` | Concise source summary for retrieval |
 | `--priority <p1\|p2\|p3>` | Reminder priority |
 | `--context <text>` | Reminder context |
 | `--action <markdown>` | Reminder action |

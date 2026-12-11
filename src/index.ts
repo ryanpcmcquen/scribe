@@ -27,6 +27,8 @@ export { buildContextPack, searchKnowledgeBase } from "./search";
 export { computeStats } from "./stats";
 export { verifyJournal } from "./verify";
 export { updateJournalReadmeIndex } from "./journal-index";
+export { prepareSourceReference } from "./source";
+export type { SourceReference, SourceReferenceOptions } from "./source";
 export { importHeadersFromEnv, prepareImport } from "./import";
 export type { ImportFormat, ImportOptions, PreparedImport } from "./import";
 export {

@@ -19,6 +19,8 @@ test("buildContextPack includes relative source references", (t) => {
     agent: "OpenCode",
     category: "decision",
     body: "Keep Markdown canonical and retrieve only relevant notes.",
+    source: "https://acme.slack.com/archives/C123/p1760000000000000",
+    sourceType: "slack",
   });
   storage.appendReminder({
     date: "2026-11-17",
@@ -35,7 +37,9 @@ test("buildContextPack includes relative source references", (t) => {
       (reference) =>
         reference.kind === "knowledge" &&
         reference.path === "knowledge/2026-11/2026-11-knowledge.md" &&
-        reference.heading === "### 2026-11-17 — Budget context output",
+        reference.heading === "### 2026-11-17 — Budget context output" &&
+        reference.origin === "https://acme.slack.com/archives/C123/p1760000000000000" &&
+        reference.sourceType === "slack",
     ),
   );
   assert.ok(
@@ -46,6 +50,7 @@ test("buildContextPack includes relative source references", (t) => {
     ),
   );
   assert.match(pack.markdown, /Source: knowledge\/2026-11/);
+  assert.match(pack.markdown, /origin \(slack\): https:\/\/acme\.slack\.com/);
 });
 
 test("maxTokens bounds compact context and JSON output includes source references", (t) => {

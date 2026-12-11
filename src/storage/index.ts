@@ -84,6 +84,13 @@ function sanitizeText(
   return redactSecrets(redactHomePaths(text), redactionLiterals).trim();
 }
 
+function sanitizeMetadataText(
+  text: string,
+  redactionLiterals: readonly string[],
+): string {
+  return sanitizeText(text, redactionLiterals).replace(/\s+/g, " ");
+}
+
 export interface KnowledgeEntry {
   // YYYY-MM-DD
   date: string;
@@ -94,6 +101,8 @@ export interface KnowledgeEntry {
   body: string;
   source?: string;
   sourceId?: string;
+  sourceType?: string;
+  sourceHash?: string;
   summary?: string;
   tags?: string[];
 }
@@ -197,13 +206,39 @@ export class KnowledgeBase {
       agent: sanitizeText(entry.agent, this.redactionLiterals),
       body: sanitizeText(entry.body, this.redactionLiterals),
       ...(entry.source
-        ? { source: sanitizeText(entry.source, this.redactionLiterals) }
+        ? { source: sanitizeMetadataText(entry.source, this.redactionLiterals) }
         : {}),
       ...(entry.sourceId
-        ? { sourceId: sanitizeText(entry.sourceId, this.redactionLiterals) }
+        ? {
+            sourceId: sanitizeMetadataText(
+              entry.sourceId,
+              this.redactionLiterals,
+            ),
+          }
+        : {}),
+      ...(entry.sourceType
+        ? {
+            sourceType: sanitizeMetadataText(
+              entry.sourceType,
+              this.redactionLiterals,
+            ),
+          }
+        : {}),
+      ...(entry.sourceHash
+        ? {
+            sourceHash: sanitizeMetadataText(
+              entry.sourceHash,
+              this.redactionLiterals,
+            ),
+          }
         : {}),
       ...(entry.summary
-        ? { summary: sanitizeText(entry.summary, this.redactionLiterals) }
+        ? {
+            summary: sanitizeMetadataText(
+              entry.summary,
+              this.redactionLiterals,
+            ),
+          }
         : {}),
       ...(entry.tags?.length
         ? {
@@ -267,6 +302,12 @@ export class KnowledgeBase {
       `- **Category:** ${sanitized.category}`,
       ...(sanitized.source ? [`- **Source:** ${sanitized.source}`] : []),
       ...(sanitized.sourceId ? [`- **Source ID:** ${sanitized.sourceId}`] : []),
+      ...(sanitized.sourceType
+        ? [`- **Source Type:** ${sanitized.sourceType}`]
+        : []),
+      ...(sanitized.sourceHash
+        ? [`- **Source Hash:** ${sanitized.sourceHash}`]
+        : []),
       ...(sanitized.summary ? [`- **Summary:** ${sanitized.summary}`] : []),
       ...(sanitized.tags?.length
         ? [`- **Tags:** ${sanitized.tags.join(", ")}`]
@@ -360,6 +401,12 @@ export class KnowledgeBase {
         body: bodyLines.join("\n").trim(),
         ...(fields["Source"] ? { source: fields["Source"] } : {}),
         ...(fields["Source ID"] ? { sourceId: fields["Source ID"] } : {}),
+        ...(fields["Source Type"]
+          ? { sourceType: fields["Source Type"] }
+          : {}),
+        ...(fields["Source Hash"]
+          ? { sourceHash: fields["Source Hash"] }
+          : {}),
         ...(fields["Summary"] ? { summary: fields["Summary"] } : {}),
         ...(fields["Tags"]
           ? {

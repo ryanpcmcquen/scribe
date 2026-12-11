@@ -48,6 +48,8 @@ export interface ContextReference {
   title: string;
   path: string;
   heading: string;
+  origin?: string;
+  sourceType?: string;
 }
 
 export interface ContextPack {
@@ -177,7 +179,15 @@ export function searchKnowledgeBase(
         phrase,
         tokens,
         entry.title,
-        `${entry.workspace} ${entry.category} ${entry.agent}`,
+        [
+          entry.workspace,
+          entry.category,
+          entry.agent,
+          entry.sourceType ?? "",
+          entry.source ?? "",
+          entry.sourceId ?? "",
+          entry.summary ?? "",
+        ].join(" "),
         entry.body,
       );
       if (matchScore === 0) continue;
@@ -428,6 +438,8 @@ function assembleContextPack(input: {
         input.storage.knowledgeFileFor(entry.date),
       ),
       heading: `### ${entry.date} — ${entry.title}`,
+      ...(entry.source ? { origin: entry.source } : {}),
+      ...(entry.sourceType ? { sourceType: entry.sourceType } : {}),
     })),
     ...input.activeReminders.map((entry) => ({
       kind: "reminder" as const,
@@ -458,7 +470,11 @@ function assembleContextPack(input: {
     `## Scribe Context${input.workspace ? ` (${input.workspace})` : ""}`,
   ];
   const sourceLine = (reference: ContextReference) =>
-    `  Source: ${reference.path} — ${reference.heading}`;
+    `  Source: ${reference.path} — ${reference.heading}${
+      reference.origin
+        ? `; origin${reference.sourceType ? ` (${reference.sourceType})` : ""}: ${reference.origin}`
+        : ""
+    }`;
 
   if (activeReminders.length > 0) {
     lines.push("\n### Pending Reminders");

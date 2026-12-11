@@ -49,6 +49,7 @@ import {
   formatFocusBullets,
 } from "./merge";
 import { Scribe } from "./scribe";
+import { prepareSourceReference } from "./source";
 import { updateJournalReadmeIndex } from "./journal-index";
 import {
   effectiveReminderStatus,
@@ -79,6 +80,11 @@ interface CaptureInput {
   priority?: string;
   context?: string;
   action?: string;
+  source?: string;
+  sourceId?: string;
+  sourceType?: string;
+  sourceHash?: string;
+  summary?: string;
 }
 
 const BOOLEAN_FLAGS = new Set([
@@ -202,6 +208,11 @@ function captureInputFromFlags(args: ParsedArgs): CaptureInput {
     priority: flagString(args.flags, "priority"),
     context: flagString(args.flags, "context"),
     action: flagString(args.flags, "action"),
+    source: flagString(args.flags, "source"),
+    sourceId: flagString(args.flags, "source-id"),
+    sourceType: flagString(args.flags, "source-type"),
+    sourceHash: flagString(args.flags, "source-hash"),
+    summary: flagString(args.flags, "summary"),
   };
 }
 
@@ -214,7 +225,11 @@ function mergeInputs(base: CaptureInput, overrides: CaptureInput): CaptureInput 
   } as CaptureInput;
 }
 
-function buildEntry(input: CaptureInput, config: ScribeConfig): ScribeEntry {
+function buildEntry(
+  input: CaptureInput,
+  config: ScribeConfig,
+  sourceReference?: Awaited<ReturnType<typeof prepareSourceReference>>,
+): ScribeEntry {
   const date = input.date ?? localDate();
   if (!isDate(date)) {
     throw new Error(`invalid date "${date}" (expected YYYY-MM-DD)`);
@@ -236,6 +251,15 @@ function buildEntry(input: CaptureInput, config: ScribeConfig): ScribeEntry {
   }
 
   if (kind === "reminder") {
+    if (
+      input.source ||
+      input.sourceId ||
+      input.sourceType ||
+      input.sourceHash ||
+      input.summary
+    ) {
+      throw new Error("source references can only be attached to knowledge entries");
+    }
     const priority = input.priority ?? "p2";
     if (!["p1", "p2", "p3"].includes(priority)) {
       throw new Error(`invalid priority "${priority}" (expected p1, p2, or p3)`);
@@ -257,13 +281,25 @@ function buildEntry(input: CaptureInput, config: ScribeConfig): ScribeEntry {
   }
 
   const workspace = input.workspace ?? process.cwd();
+  if (!input.source && (input.sourceId || input.sourceType || input.sourceHash)) {
+    throw new Error("source ID, type, and hash require a --source locator");
+  }
+  if (
+    sourceReference &&
+    !input.body?.trim() &&
+    !input.summary?.trim()
+  ) {
+    throw new Error("source captures require a body or summary describing the source");
+  }
   return {
     date,
     title,
     workspace: tildifyPath(resolvePath(workspace)),
     agent: (input.agent ?? config.agent).trim() || config.agent,
     category: category as KnowledgeEntry["category"],
-    body: input.body ?? "",
+    body: input.body?.trim() ? input.body : input.summary ?? "",
+    ...(sourceReference ?? {}),
+    ...(input.summary ? { summary: input.summary } : {}),
   };
 }
 
@@ -463,7 +499,14 @@ async function commandCapture(
     ? mergeInputs(parseStdinInput(await readStdin()), flagInput)
     : flagInput;
 
-  const entry = buildEntry(input, config);
+  const sourceReference = input.source
+    ? await prepareSourceReference(input.source, {
+        sourceId: input.sourceId,
+        sourceType: input.sourceType,
+        sourceHash: input.sourceHash,
+      })
+    : undefined;
+  const entry = buildEntry(input, config, sourceReference);
   const scribe = new Scribe({
     workspacePath: config.workspace,
     remote: config.remote,
@@ -1559,6 +1602,11 @@ Capture options:
   --repo <path>        Workspace/repo the entry applies to
   --category <finding|decision|work-log>
   --body <markdown>
+  --source <URL|path>    Link a source of truth; local files are hashed, never copied
+  --source-id <id>       Stable source or conversation identifier
+  --source-type <type>   Source type (slack, pdf, image, url, etc.; inferred by default)
+  --source-hash <sha256> SHA-256 for a remote source
+  --summary <text>       Short source summary for retrieval
   --priority <p1|p2|p3>
   --context <text>
   --action <markdown>
